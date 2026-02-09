@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>广告位自动化管理工具</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!--
+    说明：
+    1. 这是一个纯前端的单页应用（SPA），不需要安装 Node 或打包工具。
+    2. 只要保证 index.html、styles.css、main.js 在同一目录下，
+       双击打开本文件（index.html）即可在浏览器中查看界面。
+    3. 目前所有数据都保存在浏览器内存和 localStorage 中，仅用于演示。
+       将来可以把 “TODO：调用后端 API” 的地方接到你的 Python 后端。
+  -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-root">
+    <header class="app-header">
+      <div class="app-title">广告位自动化管理工具</div>
+      <div class="app-header-right">
+        <span class="env-badge">前端原型（演示环境）</span>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <nav class="sidebar">
+        <ul>
+          <li data-view="dashboard" class="active">仪表盘</li>
+          <li data-view="apps">应用与广告位</li>
+          <li data-view="tasks">任务执行</li>
+          <li data-view="settings">系统配置</li>
+        </ul>
+      </nav>
+
+      <main class="content">
+        <!-- 仪表盘 -->
+        <section id="view-dashboard" class="view active">
+          <h2>仪表盘</h2>
+          <div class="cards">
+            <div class="card">
+              <div class="card-title">已配置应用数量</div>
+              <div class="card-value" id="stat-app-count">0</div>
+            </div>
+            <div class="card">
+              <div class="card-title">已配置广告位数量</div>
+              <div class="card-value" id="stat-placement-count">0</div>
+            </div>
+            <div class="card">
+              <div class="card-title">最近任务（成功/失败）</div>
+              <div class="card-value" id="stat-task-summary">0 / 0</div>
+            </div>
+          </div>
+
+          <div class="section-actions">
+            <button id="btn-go-create-app">新建应用配置</button>
+            <button id="btn-quick-run">一键执行任务（演示）</button>
+          </div>
+
+          <h3>最近任务</h3>
+          <table class="table" id="dashboard-task-table">
+            <thead>
+              <tr>
+                <th>任务ID</th>
+                <th>应用</th>
+                <th>模式</th>
+                <th>状态</th>
+                <th>开始时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- 由 JS 动态填充 -->
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 应用与广告位 -->
+        <section id="view-apps" class="view">
+          <h2>应用与广告位</h2>
+          <div class="apps-layout">
+            <div class="apps-list-panel">
+              <div class="panel-header">
+                <span>应用列表</span>
+                <button id="btn-add-app">新增应用</button>
+              </div>
+              <div class="panel-subheader">
+                <input id="app-filter-input" type="text" placeholder="按游戏名称筛选" />
+              </div>
+              <ul id="app-list" class="app-list">
+                <!-- 应用项由 JS 填充 -->
+              </ul>
+            </div>
+
+            <div class="placements-panel">
+              <div class="panel-header">
+                <span id="placement-panel-title">请选择左侧的应用</span>
+                <button id="btn-add-placement" disabled>新增广告位</button>
+              </div>
+              <p class="form-hint placement-hint">配置 TopOn 广告位（名称、广告样式、备注等）：先左侧选择应用，再点击「新增广告位」或表格中「编辑」。</p>
+              <table class="table" id="placement-table">
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>广告样式</th>
+                    <th>广告联盟命名规则/备注</th>
+                    <th>已创建的联盟 ID</th>
+                    <th>是否启用</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- 由 JS 动态填充 -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 任务执行 -->
+        <section id="view-tasks" class="view">
+          <h2>任务执行</h2>
+
+          <form id="task-form" class="form">
+            <div class="form-row">
+              <label for="task-app-select">选择应用（游戏）</label>
+              <select id="task-app-select" required>
+                <!-- JS 填充 -->
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label for="task-mode-select">执行模式</label>
+              <select id="task-mode-select">
+                <option value="topon-only">仅创建 TopOn 广告位</option>
+                <option value="adnetwork-only">仅广告联盟建位并返回 ID</option>
+                <option value="full">全流程：广告联盟建位 + TopOn 填充</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label>选择广告位（多选）</label>
+              <div id="task-placement-checkboxes" class="checkbox-group">
+                <!-- JS 填充 -->
+              </div>
+            </div>
+
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="checkbox-label"><input type="checkbox" id="task-show-browser" /> 显示浏览器窗口（可实时观看操作步骤，仅对广告联盟建位生效；后端须在有桌面的机器上运行才会弹窗）</label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="btn-start-task">开始执行（正式环境）</button>
+              <button type="button" id="btn-save-task-selection" class="secondary">保存当前选择</button>
+              <button type="button" id="btn-test-topon" class="secondary">仅测试请求（不写任务，看返回结果）</button>
+            </div>
+            <div id="task-progress-wrap" class="task-progress-wrap hidden">
+              <div class="task-progress-track"><div id="task-progress-bar" class="task-progress-bar"></div></div>
+              <span id="task-progress-text" class="task-progress-text">0%</span>
+            </div>
+            <p class="form-hint" style="margin-top:6px;font-size:12px;color:#6b7280;">「仅广告联盟建位」可能需 1～2 分钟，请耐心等待；超时后按钮会自动恢复，可刷新页面查看任务列表。</p>
+          </form>
+          <p class="form-hint">开始执行前请先在「系统配置」中填写 <strong>Publisher Key</strong> 并点击保存，否则不会真正调用 TopOn 创建广告位。根据系统配置中的 Open API 域名请求 TopOn 正式接口；默认 <strong>https://openapi.toponad.com</strong>，若返回 600 可改为 <strong>https://api.toponad.net</strong>。下方「仅测试请求」仅调用接口并显示结果，不写入任务列表。</p>
+
+          <h3>任务列表</h3>
+          <table class="table" id="task-table">
+            <thead>
+              <tr>
+                <th>任务ID</th>
+                <th>应用</th>
+                <th>模式</th>
+                <th>状态</th>
+                <th>开始时间</th>
+                <th>详情</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- JS 填充 -->
+            </tbody>
+          </table>
+
+          <!-- 任务详情弹窗 -->
+          <div id="task-detail-modal" class="modal hidden">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h3>任务详情</h3>
+                <button id="task-detail-close" class="close-btn">×</button>
+              </div>
+              <div class="modal-body">
+                <div class="task-detail-callback-row">
+                  <div class="task-detail-callback-fields">
+                    <label>Placement ID</label>
+                    <input type="text" id="task-detail-override-placement-id" placeholder="可选，留空则从日志解析" />
+                    <label>小米广告位 ID</label>
+                    <input type="text" id="task-detail-override-unit-id" placeholder="可选，留空则从日志解析；可粘贴新 ID 测试" />
+                  </div>
+                  <button type="button" id="btn-test-adsource-callback" class="secondary">测试回填</button>
+                  <span id="task-detail-callback-result" class="task-detail-callback-result"></span>
+                </div>
+                <pre id="task-detail-text" class="log-text"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 系统配置 -->
+        <section id="view-settings" class="view">
+          <h2>系统配置</h2>
+          <form id="settings-form" class="form">
+            <fieldset>
+              <legend>TopOn 配置</legend>
+              <p class="form-hint">用于调用 TopOn Open API：必填 <strong>Publisher Key</strong>；若文档中有单独的签名密钥再填下面一项。</p>
+              <div class="form-row">
+                <label for="setting-topon-key">Publisher Key（必填）</label>
+                <input id="setting-topon-key" type="password" placeholder="输入 Publisher Key" />
+              </div>
+              <div class="form-row">
+                <label for="setting-topon-secret">Publisher 密钥（可选）</label>
+                <input id="setting-topon-secret" type="password" placeholder="若文档无此项可留空" />
+                <small>用途：参与生成请求签名 X-Up-Signature。若文档里只有 Publisher Key、没有单独密钥，此处留空即可，程序会用 Key 参与签名。</small>
+              </div>
+              <div class="form-row">
+                <label for="setting-topon-base-url">Open API 域名（建位）</label>
+                <input id="setting-topon-base-url" type="text" value="https://openapi.toponad.com" placeholder="https://openapi.toponad.com 或 https://api.toponad.net" />
+                <small>若返回 600「key is illegal」且提示切换域名，请在此处切换为另一域名后重试。</small>
+              </div>
+              <div class="form-row">
+                <label for="setting-topon-v3-base-url">回填接口域名（v3/units，可选）</label>
+                <input id="setting-topon-v3-base-url" type="text" placeholder="留空则与上面建位域名一致；若回填报 600 key illegal 可填 https://openapi.toponad.com" />
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>广告联盟后台配置</legend>
+              <p class="form-hint">按渠道配置登录地址与账号，每个渠道可添加多个账号。账号的「备注」需与应用的「上架主体」一致，执行任务时会按此匹配使用哪个账号。密码可填在账号旁的「密码」框（会保存到后端），也可用环境变量 <code>XIAOMI_AD_PASSWORD</code> / <code>AD_NETWORK_PASSWORD</code>，优先使用账号内填写的密码。</p>
+              <div id="setting-adnetwork-channels" class="adnetwork-channels">
+                <!-- 小米 / OPPO / Vivo 各一块，由 JS 渲染 -->
+              </div>
+            </fieldset>
+
+            <div class="form-actions">
+              <button type="submit" id="settings-save-btn">保存配置</button>
+              <button type="button" id="btn-test-settings">测试连接</button>
+            </div>
+          </form>
+
+          <div id="settings-test-result" class="test-result"></div>
+          <p id="settings-api-hint" class="form-hint hidden">连接后端时配置会保存到服务器；未连接时将保存到本地浏览器。</p>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 应用新增/编辑弹窗 -->
+  <div id="app-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="app-modal-title">应用配置</h3>
+        <button id="app-modal-close" class="close-btn">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="app-modal-form" class="form">
+          <div class="form-row">
+            <label for="app-name-input">游戏名称</label>
+            <input id="app-name-input" type="text" placeholder="请输入游戏名称" required />
+          </div>
+          <div class="form-row">
+            <label for="app-topon-id-input">TopOn app_id（可选）</label>
+            <input id="app-topon-id-input" type="text" placeholder="可先留空，后续再补充" />
+          </div>
+          <div class="form-row">
+            <label for="app-publisher-entity-input">上架主体</label>
+            <input id="app-publisher-entity-input" type="text" placeholder="与系统配置中广告联盟账号的「备注」一致，用于匹配执行时使用的账号" />
+            <small>执行任务时会根据此处填写的上架主体，在系统配置→该渠道账号列表中匹配「备注」相同的账号登录建位。</small>
+          </div>
+          <div class="form-row app-xiaomi-params">
+            <label for="app-xiaomi-network-id">TopOn 小米 Network ID</label>
+            <input id="app-xiaomi-network-id" type="number" min="0" placeholder="TopOn 后台广告平台中小米的 Network ID（用于回填广告源）" />
+          </div>
+          <div class="form-row app-xiaomi-params">
+            <label for="app-xiaomi-app-id">米盟 APP ID</label>
+            <input id="app-xiaomi-app-id" type="text" placeholder="米盟「我的应用」中的 APP ID" />
+          </div>
+          <div class="form-row app-xiaomi-params">
+            <label for="app-xiaomi-app-name">米盟 应用名称</label>
+            <input id="app-xiaomi-app-name" type="text" placeholder="米盟「我的应用」中的应用名称（用于回填 TopOn 广告源）" />
+          </div>
+          <div class="form-row">
+            <label>渠道（单选）</label>
+            <div class="radio-group" id="app-channel-group">
+              <label><input type="radio" name="app-channel" value="xiaomi" /> 小米</label>
+              <label><input type="radio" name="app-channel" value="vivo" /> vivo</label>
+              <label><input type="radio" name="app-channel" value="huawei" /> 华为</label>
+              <label><input type="radio" name="app-channel" value="oppo" /> OPPO</label>
+              <label><input type="radio" name="app-channel" value="ios" /> iOS</label>
+            </div>
+            <small>说明：这里表示当前应用所属的主投放渠道（例如：小米渠道包、vivo 渠道包等）。</small>
+          </div>
+          <div class="form-actions">
+            <button type="submit">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 广告位新增/编辑弹窗 -->
+  <div id="placement-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="placement-modal-title">广告位配置</h3>
+        <button id="placement-modal-close" class="close-btn">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="placement-modal-form" class="form">
+          <div class="form-row">
+            <label for="placement-name-input">广告位名称（将作为 TopOn placement_name）</label>
+            <input
+              id="placement-name-input"
+              type="text"
+              placeholder="例如：激励视频_关卡完成_001"
+              required
+            />
+            <small>说明：这里的名称会直接用于 TopOn 广告位的 placement_name，需确保在同一应用下不重复。</small>
+          </div>
+          <div class="form-row">
+            <label>广告样式（单选）</label>
+            <div class="radio-group" id="placement-adformat-group">
+              <label><input type="radio" name="placement-adformat" value="banner" /> 横幅（banner）</label>
+              <label><input type="radio" name="placement-adformat" value="interstitial" /> 插屏（interstitial）</label>
+              <label><input type="radio" name="placement-adformat" value="rewarded_video" /> 激励视频（rewarded_video）</label>
+              <label><input type="radio" name="placement-adformat" value="splash" /> 开屏（splash）</label>
+              <label><input type="radio" name="placement-adformat" value="native" /> 原生（native）</label>
+            </div>
+          </div>
+          <div id="placement-xiaomi-options" class="form-row placement-xiaomi-only hidden">
+            <label for="placement-xiaomi-specific-type">小米联盟 · 具体类型</label>
+            <select id="placement-xiaomi-specific-type">
+              <option value="">— 请选择（可选）—</option>
+            </select>
+            <small>执行「创建联盟 ID」时按此选择在小米后台创建版位。</small>
+          </div>
+          <div id="placement-xiaomi-orientation-row" class="form-row placement-xiaomi-only hidden">
+            <label>小米联盟 · 屏幕方向</label>
+            <div class="radio-group">
+              <label><input type="radio" name="placement-xiaomi-orientation" value="" /> 不指定</label>
+              <label><input type="radio" name="placement-xiaomi-orientation" value="竖版" /> 竖版</label>
+              <label><input type="radio" name="placement-xiaomi-orientation" value="横版" /> 横版</label>
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="placement-rule-input">广告联盟命名规则/备注（可选）</label>
+            <input
+              id="placement-rule-input"
+              type="text"
+              placeholder="例如：游戏名_激励_数字，方便在广告联盟后台识别"
+            />
+          </div>
+          <div class="form-row">
+            <label for="placement-count-input">联盟广告位数量</label>
+            <input
+              id="placement-count-input"
+              type="number"
+              min="1"
+              step="1"
+              value="1"
+            />
+            <small>说明：表示为同一个 TopOn 广告位，在广告联盟后台要创建多少个广告位 ID（多对一关系）。</small>
+          </div>
+          <div class="form-row">
+            <label>
+              <input id="placement-enabled-input" type="checkbox" checked />
+              是否启用此广告位
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="submit">保存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./main.js"></script>
+</body>
+</html>
+
