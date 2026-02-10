@@ -116,6 +116,16 @@ function appFromApi(a) {
     xiaomiToponNetworkId: a.xiaomi_topon_network_id != null ? a.xiaomi_topon_network_id : 0,
     xiaomiAppId: a.xiaomi_app_id || "",
     xiaomiAppName: a.xiaomi_app_name || "",
+    packageName: a.package_name || "",
+    platform: a.platform != null ? a.platform : 1,
+    storeOnSale: a.store_on_sale != null ? a.store_on_sale : 1,
+    storeUrl: a.store_url || "",
+    category: a.category || "Game",
+    subCategory: a.sub_category || "Casual",
+    screenOrientation: a.screen_orientation != null ? a.screen_orientation : 3,
+    coppa: a.coppa != null ? a.coppa : 1,
+    ccpa: a.ccpa != null ? a.ccpa : 1,
+    vivoMediaId: a.vivo_media_id || "",
   };
 }
 
@@ -136,6 +146,11 @@ function placementFromApi(p) {
     lastToponPlacementId: p.last_topon_placement_id || "",
     xiaomiSpecificType: p.xiaomi_specific_type || "",
     xiaomiScreenOrientation: p.xiaomi_screen_orientation || "",
+    vivoDisplayOrientation: p.vivo_display_orientation != null ? p.vivo_display_orientation : 1,
+    vivoInterstitialMaterial: (p.vivo_interstitial_material || "half").toLowerCase(),
+    vivoNativeRenderType: p.vivo_native_render_type != null ? p.vivo_native_render_type : 1,
+    vivoNativeRenderStyles: (p.vivo_native_render_styles || "").trim(),
+    vivoBannerStyles: (p.vivo_banner_styles || "").trim(),
   };
 }
 
@@ -463,6 +478,10 @@ function renderStatusPill(status) {
       label = "失败";
       cls = "status-failed";
       break;
+    case "cancelled":
+      label = "已取消";
+      cls = "status-cancelled";
+      break;
     default:
       label = status || "未知";
       cls = "status-pending";
@@ -711,11 +730,18 @@ function openAppFormModal(existingApp) {
   const titleEl = document.getElementById("app-modal-title");
   const nameInput = document.getElementById("app-name-input");
   const toponInput = document.getElementById("app-topon-id-input");
+  const packageNameInput = document.getElementById("app-package-name-input");
   const publisherEntityInput = document.getElementById("app-publisher-entity-input");
   const xiaomiNetworkIdInput = document.getElementById("app-xiaomi-network-id");
   const xiaomiAppIdInput = document.getElementById("app-xiaomi-app-id");
   const xiaomiAppNameInput = document.getElementById("app-xiaomi-app-name");
+  const storeUrlInput = document.getElementById("app-store-url-input");
+  const categoryInput = document.getElementById("app-category-input");
+  const subCategoryInput = document.getElementById("app-sub-category-input");
   const channelRadios = document.querySelectorAll('input[name="app-channel"]');
+  const platformRadios = document.querySelectorAll('input[name="app-platform"]');
+  const storeOnSaleRadios = document.querySelectorAll('input[name="app-store-on-sale"]');
+  const screenOrientationRadios = document.querySelectorAll('input[name="app-screen-orientation"]');
 
   if (!modal || !titleEl || !nameInput || !toponInput || channelRadios.length === 0) return;
 
@@ -723,26 +749,55 @@ function openAppFormModal(existingApp) {
     titleEl.textContent = "编辑应用";
     nameInput.value = editingApp.name || "";
     toponInput.value = editingApp.toponAppId || "";
+    if (packageNameInput) packageNameInput.value = editingApp.packageName || "";
     if (publisherEntityInput) publisherEntityInput.value = editingApp.publisherEntity || "";
     if (xiaomiNetworkIdInput) xiaomiNetworkIdInput.value = editingApp.xiaomiToponNetworkId != null ? editingApp.xiaomiToponNetworkId : "";
     if (xiaomiAppIdInput) xiaomiAppIdInput.value = editingApp.xiaomiAppId || "";
     if (xiaomiAppNameInput) xiaomiAppNameInput.value = editingApp.xiaomiAppName || "";
+    if (storeUrlInput) storeUrlInput.value = editingApp.storeUrl || "";
+    if (categoryInput) categoryInput.value = editingApp.category || "Game";
+    if (subCategoryInput) subCategoryInput.value = editingApp.subCategory || "Casual";
+    const platform = editingApp.platform != null ? String(editingApp.platform) : "1";
+    platformRadios.forEach((r) => { r.checked = r.value === platform; });
+    const storeOnSale = editingApp.storeOnSale != null ? String(editingApp.storeOnSale) : "1";
+    storeOnSaleRadios.forEach((r) => { r.checked = r.value === storeOnSale; });
+    const so = editingApp.screenOrientation != null ? String(editingApp.screenOrientation) : "3";
+    screenOrientationRadios.forEach((r) => { r.checked = r.value === so; });
   } else {
     titleEl.textContent = "新增应用";
     nameInput.value = "";
     toponInput.value = "";
+    if (packageNameInput) packageNameInput.value = "";
     if (publisherEntityInput) publisherEntityInput.value = "";
     if (xiaomiNetworkIdInput) xiaomiNetworkIdInput.value = "";
     if (xiaomiAppIdInput) xiaomiAppIdInput.value = "";
     if (xiaomiAppNameInput) xiaomiAppNameInput.value = "";
+    if (storeUrlInput) storeUrlInput.value = "";
+    if (categoryInput) categoryInput.value = "Game";
+    if (subCategoryInput) subCategoryInput.value = "Casual";
+    platformRadios.forEach((r) => { r.checked = r.value === "1"; });
+    storeOnSaleRadios.forEach((r) => { r.checked = r.value === "1"; });
+    screenOrientationRadios.forEach((r) => { r.checked = r.value === "3"; });
   }
 
-  const currentChannel = (editingApp && (editingApp.channel || editingApp.platform)) || "xiaomi";
+  const currentChannel = (editingApp && editingApp.channel) ? String(editingApp.channel).toLowerCase() : "xiaomi";
   channelRadios.forEach((radio) => {
     radio.checked = radio.value === currentChannel;
   });
 
+  const vivoMediaIdDisplay = document.getElementById("app-vivo-media-id-display");
+  if (vivoMediaIdDisplay) vivoMediaIdDisplay.value = (editingApp && editingApp.vivoMediaId) ? editingApp.vivoMediaId : "";
+
+  toggleAppChannelParams(currentChannel);
   modal.classList.remove("hidden");
+}
+
+function toggleAppChannelParams(channel) {
+  const ch = (channel || "").toLowerCase();
+  const xiaomiBlock = document.getElementById("app-xiaomi-params-block");
+  const vivoBlock = document.getElementById("app-vivo-params-block");
+  if (xiaomiBlock) xiaomiBlock.classList.toggle("hidden", ch !== "xiaomi");
+  if (vivoBlock) vivoBlock.classList.toggle("hidden", ch !== "vivo");
 }
 
 function closeAppFormModal() {
@@ -847,6 +902,45 @@ function openPlacementFormModal(existingPlacement, appId) {
     }
   }
 
+  const vivoInterstitialBlock = document.getElementById("placement-vivo-interstitial-block");
+  const vivoInterstitialMaterialRow = document.getElementById("placement-vivo-interstitial-material-row");
+  const vivoNativeBlock = document.getElementById("placement-vivo-native-block");
+  const vivoNativeStylesRow = document.getElementById("placement-vivo-native-styles-row");
+  const vivoBannerBlock = document.getElementById("placement-vivo-banner-block");
+  const vivoOrientationRadios = document.querySelectorAll('input[name="placement-vivo-orientation"]');
+  const vivoMaterialRadios = document.querySelectorAll('input[name="placement-vivo-interstitial-material"]');
+  const vivoNativeRenderRadios = document.querySelectorAll('input[name="placement-vivo-native-render"]');
+  const vivoNativeStyleCheckboxes = document.querySelectorAll('input[name="placement-vivo-native-style"]');
+  const vivoBannerStyleCheckboxes = document.querySelectorAll('input[name="placement-vivo-banner-style"]');
+  const isInterstitial = currentAdformat === "interstitial";
+  const isNative = currentAdformat === "native";
+  const isBanner = currentAdformat === "banner";
+  if (vivoInterstitialBlock) vivoInterstitialBlock.classList.toggle("hidden", !isInterstitial);
+  if (vivoInterstitialMaterialRow) vivoInterstitialMaterialRow.classList.toggle("hidden", !isInterstitial);
+  if (vivoNativeBlock) vivoNativeBlock.classList.toggle("hidden", !isNative);
+  if (vivoNativeStylesRow) vivoNativeStylesRow.classList.toggle("hidden", !isNative);
+  if (vivoBannerBlock) vivoBannerBlock.classList.toggle("hidden", !isBanner);
+  if (isInterstitial && vivoOrientationRadios.length) {
+    const vo = (editingPlacement && editingPlacement.vivoDisplayOrientation) != null ? String(editingPlacement.vivoDisplayOrientation) : "1";
+    vivoOrientationRadios.forEach((r) => { r.checked = r.value === vo; });
+  }
+  if (isInterstitial && vivoMaterialRadios.length) {
+    const vm = (editingPlacement && editingPlacement.vivoInterstitialMaterial) || "half";
+    vivoMaterialRadios.forEach((r) => { r.checked = r.value === vm; });
+  }
+  if (isNative && vivoNativeRenderRadios.length) {
+    const vn = (editingPlacement && editingPlacement.vivoNativeRenderType) != null ? String(editingPlacement.vivoNativeRenderType) : "1";
+    vivoNativeRenderRadios.forEach((r) => { r.checked = r.value === vn; });
+  }
+  if (isNative && vivoNativeStyleCheckboxes.length) {
+    const styles = ((editingPlacement && editingPlacement.vivoNativeRenderStyles) || "").split(",").map((s) => s.trim()).filter(Boolean);
+    vivoNativeStyleCheckboxes.forEach((cb) => { cb.checked = styles.includes(cb.value); });
+  }
+  if (isBanner && vivoBannerStyleCheckboxes.length) {
+    const styles = ((editingPlacement && editingPlacement.vivoBannerStyles) || "").split(",").map((s) => s.trim()).filter(Boolean);
+    vivoBannerStyleCheckboxes.forEach((cb) => { cb.checked = styles.includes(cb.value); });
+  }
+
   function syncXiaomiSpecificTypeOptions() {
     if (!isXiaomi || !specificTypeSelect) return;
     const adformat = (document.querySelector('input[name="placement-adformat"]:checked') || {}).value || "rewarded_video";
@@ -855,7 +949,18 @@ function openPlacementFormModal(existingPlacement, appId) {
     specificTypeSelect.innerHTML = '<option value="">— 请选择（可选）—</option>' + options.map((t) => `<option value="${(t || "").replace(/"/g, "&quot;")}">${(t || "").replace(/</g, "&lt;")}</option>`).join("");
     specificTypeSelect.value = options.includes(prevVal) ? prevVal : (options[0] || "");
   }
-  adformatRadios.forEach((r) => r.addEventListener("change", syncXiaomiSpecificTypeOptions));
+  function syncVivoInterstitialVisibility() {
+    const adformat = (document.querySelector('input[name="placement-adformat"]:checked') || {}).value || "rewarded_video";
+    if (vivoInterstitialBlock) vivoInterstitialBlock.classList.toggle("hidden", adformat !== "interstitial");
+    if (vivoInterstitialMaterialRow) vivoInterstitialMaterialRow.classList.toggle("hidden", adformat !== "interstitial");
+    if (vivoNativeBlock) vivoNativeBlock.classList.toggle("hidden", adformat !== "native");
+    if (vivoNativeStylesRow) vivoNativeStylesRow.classList.toggle("hidden", adformat !== "native");
+    if (vivoBannerBlock) vivoBannerBlock.classList.toggle("hidden", adformat !== "banner");
+  }
+  adformatRadios.forEach((r) => {
+    r.addEventListener("change", syncXiaomiSpecificTypeOptions);
+    r.addEventListener("change", syncVivoInterstitialVisibility);
+  });
 
   modal.classList.remove("hidden");
 }
@@ -965,15 +1070,41 @@ function renderTaskFormAndTable() {
   );
   sortedTasks.forEach((task) => {
     const tr = document.createElement("tr");
+    const canCancel = task.status === "pending" || task.status === "running";
     tr.innerHTML = `
       <td>${task.id}</td>
       <td>${task.appName}</td>
       <td>${task.mode}</td>
       <td>${renderStatusPill(task.status)}</td>
       <td>${formatTime(task.createdAt)}</td>
-      <td><button class="secondary btn-task-detail" data-id="${task.id}">查看</button></td>
+      <td>
+        <button class="secondary btn-task-detail" data-id="${task.id}">查看</button>
+        ${canCancel ? `<button class="secondary btn-task-cancel" data-id="${task.id}">取消</button>` : ""}
+      </td>
     `;
     taskTableBody.appendChild(tr);
+  });
+
+  taskTableBody.querySelectorAll(".btn-task-cancel").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-id");
+      if (!id) return;
+      btn.disabled = true;
+      try {
+        const res = await apiPost("/api/tasks/" + encodeURIComponent(id) + "/cancel", {});
+        if (res && res.id) {
+          showToast("已提交取消，任务将标记为已取消。");
+          await loadStateFromApi();
+          renderTaskFormAndTable();
+        } else {
+          showToast("取消失败", true);
+        }
+      } catch (err) {
+        showToast("取消失败：" + (err.message || "").slice(0, 60), true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
 
   // 任务详情弹窗
@@ -1295,16 +1426,25 @@ function renderSettingsForm() {
       block.dataset.channel = chKey;
       const loginUrl = (chData && chData.loginUrl) ? String(chData.loginUrl) : "";
       const accounts = Array.isArray(chData && chData.accounts) ? chData.accounts : [];
+      const isVivo = chKey === "vivo";
+      const loginUrlLabel = isVivo ? "登录地址 URL（vivo 使用 Open API，无需填写）" : "登录地址 URL";
+      const loginUrlPlaceholder = isVivo ? "留空即可" : "例如：https://ssp.xiaomi.com";
       const xiaomiExtraRows = chKey === "xiaomi"
         ? '<div class="form-row"><label class="checkbox-label"><input type="checkbox" class="xiaomi-show-browser" /> 显示浏览器窗口（可实时观看操作步骤）</label></div><div class="form-row"><button type="button" class="btn-test-xiaomi-login">验证登录</button><span class="xiaomi-login-test-result"></span></div><div class="form-row xiaomi-log-row" style="display:none;"><label>执行日志</label><pre class="xiaomi-login-log"></pre></div>'
         : "";
+      const vivoHint = isVivo ? '<p class="form-hint channel-type-hint">vivo 使用 Open API，无需登录地址。参数类型：备注 String 可选；联盟账户名 String 必填；Open API 密钥 String 必填（在联盟平台「接入管理」中获取）。</p>' : "";
       block.innerHTML =
         '<h4>' + chLabel + '</h4>' +
-        '<div class="form-row"><label>登录地址 URL</label><input type="text" class="channel-login-url" placeholder="例如：https://ssp.xiaomi.com" value="' + (loginUrl.replace(/"/g, "&quot;")) + '" /></div>' +
+        (vivoHint || "") +
+        '<div class="form-row"><label>' + loginUrlLabel + '</label><input type="text" class="channel-login-url" placeholder="' + loginUrlPlaceholder + '" value="' + (loginUrl.replace(/"/g, "&quot;")) + '" /></div>' +
         '<div class="form-row"><label>账号列表</label><div class="adnetwork-accounts" data-accounts></div><button type="button" class="btn-add-account">+ 添加账号</button></div>' +
         xiaomiExtraRows;
       const accountsEl = block.querySelector("[data-accounts]");
       const btnAdd = block.querySelector(".btn-add-account");
+
+      const namePlaceholder = isVivo ? "备注（匹配应用上架主体）String 可选" : "备注（匹配应用上架主体）";
+      const usernamePlaceholder = isVivo ? "联盟账户名 accountName String 必填" : "登录账号（手机/邮箱）";
+      const pwdPlaceholder = isVivo ? "Open API 密钥 secretKey String 必填" : "密码（可选）";
 
       function addAccountRow(acc) {
         const row = document.createElement("div");
@@ -1314,9 +1454,9 @@ function renderSettingsForm() {
         const username = (acc && acc.username != null) ? String(acc.username).replace(/"/g, "&quot;") : "";
         const pwd = (acc && acc.password != null) ? String(acc.password).replace(/"/g, "&quot;") : "";
         row.innerHTML =
-          '<input type="text" class="account-name" placeholder="备注（匹配应用上架主体）" value="' + name + '" />' +
-          '<input type="text" class="account-username" placeholder="登录账号（手机/邮箱）" value="' + username + '" />' +
-          '<span class="password-wrap"><input type="password" class="account-password" placeholder="密码（可选）" value="' + pwd + '" /><button type="button" class="btn-toggle-pwd" title="显示密码" aria-label="显示密码">👁</button></span>' +
+          '<input type="text" class="account-name" placeholder="' + namePlaceholder + '" value="' + name + '" />' +
+          '<input type="text" class="account-username" placeholder="' + usernamePlaceholder + '" value="' + username + '" />' +
+          '<span class="password-wrap"><input type="password" class="account-password" placeholder="' + pwdPlaceholder + '" value="' + pwd + '" /><button type="button" class="btn-toggle-pwd" title="显示密码" aria-label="显示密码">👁</button></span>' +
           '<button type="button" class="btn-remove-account">删除</button>';
         accountsEl.appendChild(row);
         row.querySelector(".btn-remove-account").onclick = () => row.remove();
@@ -1427,10 +1567,29 @@ function renderSettingsForm() {
           const name = (row.querySelector(".account-name") && row.querySelector(".account-name").value) || "";
           const username = (row.querySelector(".account-username") && row.querySelector(".account-username").value) || "";
           const pwd = (row.querySelector(".account-password") && row.querySelector(".account-password").value) || "";
-          if (username.trim()) accounts.push({ id: row.dataset.accountId || newAccountId(), name: name.trim(), username: username.trim(), password: pwd.trim() });
+          if (chKey === "vivo") {
+            if (username.trim() && !pwd.trim()) {
+              return;
+            }
+            if (username.trim() && pwd.trim()) accounts.push({ id: row.dataset.accountId || newAccountId(), name: name.trim(), username: username.trim(), password: pwd.trim() });
+          } else {
+            if (username.trim()) accounts.push({ id: row.dataset.accountId || newAccountId(), name: name.trim(), username: username.trim(), password: pwd.trim() });
+          }
         });
         adnetworkChannels[chKey] = { login_url: (urlInput && urlInput.value) ? urlInput.value.trim() : "", accounts };
       });
+      const vivoBlock = channelsContainer.querySelector('.adnetwork-channel-block[data-channel="vivo"]');
+      if (vivoBlock) {
+        const vivoRows = vivoBlock.querySelectorAll(".adnetwork-account-row");
+        for (const row of vivoRows) {
+          const u = (row.querySelector(".account-username") && row.querySelector(".account-username").value) || "";
+          const p = (row.querySelector(".account-password") && row.querySelector(".account-password").value) || "";
+          if (u.trim() && !p.trim()) {
+            showToast("vivo 渠道：联盟账户名与 Open API 密钥均为必填，请补全后保存。");
+            return;
+          }
+        }
+      }
     } else {
       const ch = (appState.settings && appState.settings.adnetworkChannels) || {};
       ADNETWORK_CHANNEL_KEYS.forEach(({ key }) => {
@@ -1499,6 +1658,13 @@ function init() {
     const appModalClose = document.getElementById("app-modal-close");
     const appModalForm = document.getElementById("app-modal-form");
     if (appModalClose) appModalClose.onclick = () => closeAppFormModal();
+    const appChannelGroup = document.getElementById("app-channel-group");
+    if (appChannelGroup) {
+      appChannelGroup.addEventListener("change", function () {
+        const checked = document.querySelector('input[name="app-channel"]:checked');
+        toggleAppChannelParams(checked ? checked.value : "xiaomi");
+      });
+    }
     if (appModalForm) {
       appModalForm.onsubmit = async (e) => {
         e.preventDefault();
@@ -1513,6 +1679,12 @@ function init() {
         }
         const toponId = toponInput ? toponInput.value.trim() : "";
         const channel = channelRadio ? channelRadio.value : "xiaomi";
+        const packageNameEl = document.getElementById("app-package-name-input");
+        const packageName = (packageNameEl && packageNameEl.value) ? packageNameEl.value.trim() : "";
+        if (channel === "vivo" && !packageName) {
+          alert("vivo 渠道需填写「包名 / Bundle ID」，才能在 vivo 联盟创建媒体与广告位。");
+          return;
+        }
         const publisherEntityEl = document.getElementById("app-publisher-entity-input");
         const publisherEntity = (publisherEntityEl && publisherEntityEl.value) ? publisherEntityEl.value.trim() : "";
         const xiaomiNetworkIdInput = document.getElementById("app-xiaomi-network-id");
@@ -1521,6 +1693,18 @@ function init() {
         const xiaomiNetworkId = xiaomiNetworkIdInput ? (parseInt(xiaomiNetworkIdInput.value, 10) || 0) : 0;
         const xiaomiAppId = (xiaomiAppIdInput && xiaomiAppIdInput.value) ? xiaomiAppIdInput.value.trim() : "";
         const xiaomiAppName = (xiaomiAppNameInput && xiaomiAppNameInput.value) ? xiaomiAppNameInput.value.trim() : "";
+        const platformRadio = document.querySelector('input[name="app-platform"]:checked');
+        const platform = platformRadio ? parseInt(platformRadio.value, 10) : 1;
+        const storeOnSaleRadio = document.querySelector('input[name="app-store-on-sale"]:checked');
+        const storeOnSale = storeOnSaleRadio ? parseInt(storeOnSaleRadio.value, 10) : 1;
+        const storeUrlEl = document.getElementById("app-store-url-input");
+        const storeUrl = (storeUrlEl && storeUrlEl.value) ? storeUrlEl.value.trim() : "";
+        const categoryEl = document.getElementById("app-category-input");
+        const category = (categoryEl && categoryEl.value) ? categoryEl.value.trim() : "Game";
+        const subCategoryEl = document.getElementById("app-sub-category-input");
+        const subCategory = (subCategoryEl && subCategoryEl.value) ? subCategoryEl.value.trim() : "Casual";
+        const screenOrientationRadio = document.querySelector('input[name="app-screen-orientation"]:checked');
+        const screenOrientation = screenOrientationRadio ? parseInt(screenOrientationRadio.value, 10) : 3;
         const appBody = {
           name,
           topon_app_id: toponId,
@@ -1529,6 +1713,15 @@ function init() {
           xiaomi_topon_network_id: xiaomiNetworkId,
           xiaomi_app_id: xiaomiAppId,
           xiaomi_app_name: xiaomiAppName,
+          package_name: packageName,
+          platform,
+          store_on_sale: storeOnSale,
+          store_url: storeUrl,
+          category,
+          sub_category: subCategory,
+          screen_orientation: screenOrientation,
+          coppa: 1,
+          ccpa: 1,
         };
         try {
           if (editingApp) {
@@ -1607,6 +1800,16 @@ function init() {
         const xiaomiOrientChecked = document.querySelector('input[name="placement-xiaomi-orientation"]:checked');
         const xiaomiSpecificType = (xiaomiSpecEl && xiaomiSpecEl.value) ? xiaomiSpecEl.value.trim() : "";
         const xiaomiScreenOrientation = (xiaomiOrientChecked && xiaomiOrientChecked.value) ? xiaomiOrientChecked.value.trim() : "";
+        const vivoOrientChecked = document.querySelector('input[name="placement-vivo-orientation"]:checked');
+        const vivoMaterialChecked = document.querySelector('input[name="placement-vivo-interstitial-material"]:checked');
+        const vivoNativeRenderChecked = document.querySelector('input[name="placement-vivo-native-render"]:checked');
+        const vivoNativeStyleChecked = document.querySelectorAll('input[name="placement-vivo-native-style"]:checked');
+        const vivoBannerStyleChecked = document.querySelectorAll('input[name="placement-vivo-banner-style"]:checked');
+        const vivoDisplayOrientation = vivoOrientChecked ? parseInt(vivoOrientChecked.value, 10) : 1;
+        const vivoInterstitialMaterial = (vivoMaterialChecked && vivoMaterialChecked.value) ? vivoMaterialChecked.value : "half";
+        const vivoNativeRenderType = vivoNativeRenderChecked ? parseInt(vivoNativeRenderChecked.value, 10) : 1;
+        const vivoNativeRenderStyles = Array.from(vivoNativeStyleChecked).map((c) => c.value).sort().join(",");
+        const vivoBannerStyles = Array.from(vivoBannerStyleChecked).map((c) => c.value).sort().join(",");
 
         try {
           const body = {
@@ -1617,6 +1820,11 @@ function init() {
             enabled,
             xiaomi_specific_type: xiaomiSpecificType,
             xiaomi_screen_orientation: xiaomiScreenOrientation,
+            vivo_display_orientation: vivoDisplayOrientation,
+            vivo_interstitial_material: vivoInterstitialMaterial,
+            vivo_native_render_type: vivoNativeRenderType,
+            vivo_native_render_styles: vivoNativeRenderStyles,
+            vivo_banner_styles: vivoBannerStyles,
           };
           if (editingPlacement) {
             await apiPut("/api/placements/" + encodeURIComponent(editingPlacement.id), body);

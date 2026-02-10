@@ -96,6 +96,115 @@ def _request_deal_placement(
         return False, [], f"请求异常: {e}"
 
 
+def _openapi_post(
+    base_url: str,
+    publisher_key: str,
+    publisher_secret: str,
+    resource: str,
+    body_dict: dict[str, Any],
+) -> tuple[int, str]:
+    """TopOn Open API POST（openapi.toponad.com），返回 (status_code, response_text)。"""
+    body_str = json.dumps(body_dict, separators=(",", ":"), ensure_ascii=False)
+    timestamp_ms = str(int(time.time() * 1000))
+    signature = build_signature(
+        body_str, timestamp_ms, publisher_key, publisher_secret,
+        method="POST", content_type="application/json", resource=resource,
+    )
+    url = (base_url or BASE_URL).rstrip("/") + resource
+    headers = {
+        "X-Up-Key": publisher_key,
+        "X-Up-Signature": signature,
+        "X-Up-Timestamp": timestamp_ms,
+        "Content-Type": "application/json",
+    }
+    try:
+        resp = requests.post(url, headers=headers, data=body_str.encode("utf-8"), timeout=30)
+        return resp.status_code, resp.text
+    except Exception as e:
+        return 0, str(e)
+
+
+def list_apps_topon(
+    base_url: str,
+    publisher_key: str,
+    publisher_secret: str,
+) -> tuple[bool, list[dict[str, Any]], str]:
+    """
+    获取 TopOn 应用列表（POST /v1/apps）。
+    返回 (成功与否, 应用列表每项含 app_id/package_name/app_name 等, 日志)。
+    """
+    body = {"limit": 100}
+    code, text = _openapi_post(base_url, publisher_key, publisher_secret, "/v1/apps", body)
+    log = f"TopOn v1/apps HTTP {code}\n{text[:500]}"
+    if code != 200:
+        return False, [], log
+    try:
+        data = json.loads(text)
+        if isinstance(data, list):
+            return True, data, log
+        if isinstance(data, dict):
+            lst = data.get("list") or data.get("data") or data.get("items")
+            if isinstance(lst, list):
+                return True, lst, log
+        return False, [], log
+    except Exception:
+        return False, [], log
+
+
+def create_app_on_topon_v3(
+    base_url: str,
+    publisher_key: str,
+    publisher_secret: str,
+    *,
+    platform: int,
+    name: str,
+    package_name: str,
+    store_on_sale: int = 1,
+    store_type: int | None = None,
+    store_url: str | None = None,
+    category: str = "Game",
+    sub_category: str = "Casual",
+    screen_orientation: int = 3,
+    coppa: int = 1,
+    ccpa: int = 1,
+) -> tuple[bool, str, str, str]:
+    """
+    在 TopOn 创建应用（POST /v3/apps）。platform: 1=Android, 2=iOS。
+    返回 (成功, uuid即app_id, app_key, 日志)。
+    """
+    item = {
+        "platform": platform,
+        "name": (name or "")[:100],
+        "store_on_sale": store_on_sale,
+        "package_name": (package_name or "").strip(),
+        "category": category or "Game",
+        "sub_category": sub_category or "Casual",
+        "screen_orientation": screen_orientation,
+        "coppa": coppa,
+        "ccpa": ccpa,
+    }
+    if store_type is not None:
+        item["store_type"] = store_type
+    if store_url and (store_url := (store_url or "").strip()):
+        item["store_url"] = store_url
+    body = {"items": [item]}
+    code, text = _openapi_post(base_url, publisher_key, publisher_secret, "/v3/apps", body)
+    log = f"TopOn v3/apps HTTP {code}\n{text[:800]}"
+    if code != 200:
+        return False, "", "", log
+    try:
+        data = json.loads(text)
+        errs = data.get("errs") if isinstance(data, dict) else None
+        if errs and len(errs) > 0:
+            return False, "", "", log
+        items = data.get("items") if isinstance(data, dict) else None
+        if items and len(items) > 0 and items[0].get("uuid"):
+            return True, items[0]["uuid"], (items[0].get("app_key") or ""), log
+        return False, "", "", log
+    except Exception:
+        return False, "", "", log
+
+
 def create_placements_on_topon(
     base_url: str,
     publisher_key: str,

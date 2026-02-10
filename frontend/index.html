@@ -230,7 +230,7 @@
 
             <fieldset>
               <legend>广告联盟后台配置</legend>
-              <p class="form-hint">按渠道配置登录地址与账号，每个渠道可添加多个账号。账号的「备注」需与应用的「上架主体」一致，执行任务时会按此匹配使用哪个账号。密码可填在账号旁的「密码」框（会保存到后端），也可用环境变量 <code>XIAOMI_AD_PASSWORD</code> / <code>AD_NETWORK_PASSWORD</code>，优先使用账号内填写的密码。</p>
+              <p class="form-hint">按渠道配置登录地址与账号，每个渠道可添加多个账号。账号的「备注」需与应用的「上架主体」一致，执行任务时会按此匹配使用哪个账号。小米：密码可填在账号旁的「密码」框或环境变量 <code>XIAOMI_AD_PASSWORD</code>。vivo：使用 Open API，用户名填联盟账户名，密码填在联盟平台「接入管理」中获取的 Open API 密钥，无需填写登录地址。</p>
               <div id="setting-adnetwork-channels" class="adnetwork-channels">
                 <!-- 小米 / OPPO / Vivo 各一块，由 JS 渲染 -->
               </div>
@@ -264,24 +264,46 @@
           </div>
           <div class="form-row">
             <label for="app-topon-id-input">TopOn app_id（可选）</label>
-            <input id="app-topon-id-input" type="text" placeholder="可先留空，后续再补充" />
+            <input id="app-topon-id-input" type="text" placeholder="可先留空，保存时若填写了包名将自动在 TopOn 创建并回填" />
+          </div>
+          <div class="form-row form-section-hint">以下为 TopOn 自动建应用参数（填包名且未填 TopOn app_id 时，保存会自动在 TopOn 创建并回填 app_id）</div>
+          <div class="form-row">
+            <label for="app-package-name-input">包名 / Bundle ID</label>
+            <input id="app-package-name-input" type="text" placeholder="例如 com.example.game，用于在 TopOn 创建或匹配应用" />
           </div>
           <div class="form-row">
-            <label for="app-publisher-entity-input">上架主体</label>
-            <input id="app-publisher-entity-input" type="text" placeholder="与系统配置中广告联盟账号的「备注」一致，用于匹配执行时使用的账号" />
-            <small>执行任务时会根据此处填写的上架主体，在系统配置→该渠道账号列表中匹配「备注」相同的账号登录建位。</small>
+            <label>系统平台</label>
+            <div class="radio-group">
+              <label><input type="radio" name="app-platform" value="1" /> Android</label>
+              <label><input type="radio" name="app-platform" value="2" /> iOS</label>
+            </div>
           </div>
-          <div class="form-row app-xiaomi-params">
-            <label for="app-xiaomi-network-id">TopOn 小米 Network ID</label>
-            <input id="app-xiaomi-network-id" type="number" min="0" placeholder="TopOn 后台广告平台中小米的 Network ID（用于回填广告源）" />
+          <div class="form-row">
+            <label>应用商店是否上架</label>
+            <div class="radio-group">
+              <label><input type="radio" name="app-store-on-sale" value="1" /> 否</label>
+              <label><input type="radio" name="app-store-on-sale" value="2" /> 是</label>
+            </div>
           </div>
-          <div class="form-row app-xiaomi-params">
-            <label for="app-xiaomi-app-id">米盟 APP ID</label>
-            <input id="app-xiaomi-app-id" type="text" placeholder="米盟「我的应用」中的 APP ID" />
+          <div class="form-row">
+            <label for="app-store-url-input">应用商店链接（可选）</label>
+            <input id="app-store-url-input" type="text" placeholder="例如 https://apps.apple.com/cn/app/xxx" />
           </div>
-          <div class="form-row app-xiaomi-params">
-            <label for="app-xiaomi-app-name">米盟 应用名称</label>
-            <input id="app-xiaomi-app-name" type="text" placeholder="米盟「我的应用」中的应用名称（用于回填 TopOn 广告源）" />
+          <div class="form-row">
+            <label for="app-category-input">应用分类</label>
+            <input id="app-category-input" type="text" placeholder="默认 Game" value="Game" />
+          </div>
+          <div class="form-row">
+            <label for="app-sub-category-input">子分类</label>
+            <input id="app-sub-category-input" type="text" placeholder="默认 Casual" value="Casual" />
+          </div>
+          <div class="form-row">
+            <label>屏幕方向</label>
+            <div class="radio-group">
+              <label><input type="radio" name="app-screen-orientation" value="1" /> 竖屏</label>
+              <label><input type="radio" name="app-screen-orientation" value="2" /> 横屏</label>
+              <label><input type="radio" name="app-screen-orientation" value="3" checked /> 横/竖屏自适应</label>
+            </div>
           </div>
           <div class="form-row">
             <label>渠道（单选）</label>
@@ -292,7 +314,33 @@
               <label><input type="radio" name="app-channel" value="oppo" /> OPPO</label>
               <label><input type="radio" name="app-channel" value="ios" /> iOS</label>
             </div>
-            <small>说明：这里表示当前应用所属的主投放渠道（例如：小米渠道包、vivo 渠道包等）。</small>
+            <small>说明：当前应用所属的主投放渠道（小米渠道包、vivo 渠道包等）。</small>
+          </div>
+          <div class="form-row">
+            <label for="app-publisher-entity-input">上架主体</label>
+            <input id="app-publisher-entity-input" type="text" placeholder="与系统配置中广告联盟账号的「备注」一致，用于匹配执行时使用的账号" />
+            <small>执行任务时会根据此处填写的上架主体，在系统配置→该渠道账号列表中匹配「备注」相同的账号登录建位。</small>
+          </div>
+          <div id="app-xiaomi-params-block" class="app-channel-params">
+            <div class="form-row">
+              <label for="app-xiaomi-network-id">TopOn 小米 Network ID</label>
+              <input id="app-xiaomi-network-id" type="number" min="0" placeholder="TopOn 后台广告平台中小米的 Network ID（用于回填广告源）" />
+            </div>
+            <div class="form-row">
+              <label for="app-xiaomi-app-id">米盟 APP ID</label>
+              <input id="app-xiaomi-app-id" type="text" placeholder="米盟「我的应用」中的 APP ID" />
+            </div>
+            <div class="form-row">
+              <label for="app-xiaomi-app-name">米盟 应用名称</label>
+              <input id="app-xiaomi-app-name" type="text" placeholder="米盟「我的应用」中的应用名称（用于回填 TopOn 广告源）" />
+            </div>
+          </div>
+          <div id="app-vivo-params-block" class="app-channel-params hidden">
+            <p class="form-hint channel-type-hint">vivo 渠道在 vivo 联盟建位所需参数：<strong>包名</strong>（必填，见上方「包名 / Bundle ID」）、<strong>上架主体</strong>（必填，匹配系统配置中 vivo 账号备注）。执行任务时会按包名在 vivo 联盟创建或匹配媒体，再创建广告位；<strong>vivo 媒体 ID</strong> 建位成功后自动回填。</p>
+            <div class="form-row">
+              <label for="app-vivo-media-id-display">vivo 媒体 ID</label>
+              <input id="app-vivo-media-id-display" type="text" readonly placeholder="建位成功后自动回填" />
+            </div>
           </div>
           <div class="form-actions">
             <button type="submit">保存</button>
@@ -345,6 +393,53 @@
               <label><input type="radio" name="placement-xiaomi-orientation" value="竖版" /> 竖版</label>
               <label><input type="radio" name="placement-xiaomi-orientation" value="横版" /> 横版</label>
             </div>
+          </div>
+          <div id="placement-vivo-interstitial-block" class="form-row hidden">
+            <label>展示方向（与 vivo 联盟一致）</label>
+            <div class="radio-group">
+              <label><input type="radio" name="placement-vivo-orientation" value="1" /> 竖屏</label>
+              <label><input type="radio" name="placement-vivo-orientation" value="2" /> 横屏</label>
+            </div>
+            <small>执行 vivo 建位时使用。</small>
+          </div>
+          <div id="placement-vivo-interstitial-material-row" class="form-row hidden">
+            <label>插屏素材类型（与 vivo 联盟一致）</label>
+            <div class="radio-group">
+              <label><input type="radio" name="placement-vivo-interstitial-material" value="half" /> 半屏 780×800;1280×720;1080×1920</label>
+              <label><input type="radio" name="placement-vivo-interstitial-material" value="full" /> 全屏</label>
+            </div>
+            <small>仅插屏时生效，执行 vivo 建位时使用。</small>
+          </div>
+          <div id="placement-vivo-native-block" class="form-row hidden">
+            <label>渲染方式（与 vivo 联盟一致）</label>
+            <div class="radio-group">
+              <label><input type="radio" name="placement-vivo-native-render" value="1" /> 原生模板渲染</label>
+              <label><input type="radio" name="placement-vivo-native-render" value="2" /> 自渲染</label>
+              <label><input type="radio" name="placement-vivo-native-render" value="3" /> 悬浮icon</label>
+            </div>
+            <small>仅原生时生效。</small>
+          </div>
+          <div id="placement-vivo-native-styles-row" class="form-row hidden">
+            <label>广告样式（与 vivo 联盟一致，可多选）</label>
+            <div class="checkbox-group" id="placement-vivo-native-styles">
+              <label><input type="checkbox" name="placement-vivo-native-style" value="1" /> 模板纯图</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="2" /> 三图样式</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="3" /> 左图右文</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="4" /> 左文右图</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="5" /> 上图下文</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="6" /> 上文下图</label>
+              <label><input type="checkbox" name="placement-vivo-native-style" value="7" /> 竖版纯图</label>
+            </div>
+            <small>仅原生时生效，执行 vivo 建位时使用。</small>
+          </div>
+          <div id="placement-vivo-banner-block" class="form-row hidden">
+            <label>样式（与 vivo 联盟一致，可多选）</label>
+            <div class="checkbox-group" id="placement-vivo-banner-styles">
+              <label><input type="checkbox" name="placement-vivo-banner-style" value="31" /> 窄banner</label>
+              <label><input type="checkbox" name="placement-vivo-banner-style" value="32" /> 宽banner</label>
+              <label><input type="checkbox" name="placement-vivo-banner-style" value="33" /> 中banner</label>
+            </div>
+            <small>仅 banner 时生效，对应 小/中/大 banner 尺寸。</small>
           </div>
           <div class="form-row">
             <label for="placement-rule-input">广告联盟命名规则/备注（可选）</label>

@@ -261,6 +261,10 @@ h3 {
   background-color: #e5e7eb;
   color: #374151;
 }
+.status-cancelled {
+  background-color: #f3f4f6;
+  color: #6b7280;
+}
 
 /* 按钮样式 */
 button {
@@ -410,8 +414,33 @@ button.secondary {
   display: none;
 }
 
+.form-section-hint {
+  font-size: 12px;
+  color: #6b7280;
+  margin: 8px 0 4px 0;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
 .placement-hint {
   margin-bottom: 8px;
+}
+
+.channel-type-hint {
+  font-size: 12px;
+  color: #6b7280;
+  margin: 0 0 8px 0;
+  line-height: 1.4;
+}
+
+.app-channel-params.hidden {
+  display: none;
+}
+
+#app-vivo-media-id-display[readonly] {
+  background: #f3f4f6;
+  color: #6b7280;
+  cursor: default;
 }
 
 .form-actions {

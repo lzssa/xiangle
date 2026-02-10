@@ -18,6 +18,9 @@ env/
 # 本地配置与敏感数据（可复制 workflow_agent_data.json.example 后重命名使用）
 workflow_agent_data.json
 
+# 小米联盟浏览器会话（同账号复用登录，含 Cookie）
+.xiaomi_browser_profiles/
+
 # 日志与临时
 *.log
 .cursor/

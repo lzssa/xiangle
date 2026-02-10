@@ -24,6 +24,8 @@ try:
         create_adsource_topon_v3,
         get_mediation_group_first,
         bind_adsource_to_default_segment,
+        list_apps_topon,
+        create_app_on_topon_v3,
         TOPON_V3_API_BASE,
     )
 except ImportError:
@@ -31,6 +33,8 @@ except ImportError:
     create_adsource_topon_v3 = None
     get_mediation_group_first = None
     bind_adsource_to_default_segment = None
+    list_apps_topon = None
+    create_app_on_topon_v3 = None
     TOPON_V3_API_BASE = "https://api.toponad.net"
 
 try:
@@ -40,6 +44,11 @@ except ImportError:
     test_login_xiaomi = None
     get_xiaomi_password_from_env = lambda: ""
     ADFORMAT_TO_XIAOMI = {}
+
+try:
+    from ad_network_vivo import create_placements_vivo
+except ImportError:
+    create_placements_vivo = None
 
 # 广告版位中文名（与 ad_network_xiaomi 一致，供命名用）
 _ADFORMAT_LABEL = {
@@ -76,10 +85,21 @@ class AppCreate(BaseModel):
     name: str
     topon_app_id: str = ""
     channel: str = "xiaomi"
-    publisher_entity: str = ""  # 上架主体，用于与系统配置中账号的「备注」匹配，确定使用哪个联盟账号
+    publisher_entity: str = ""  # 上架主体，用于与系统配置中账号的「备注」匹配
     xiaomi_topon_network_id: int = 0
     xiaomi_app_id: str = ""
     xiaomi_app_name: str = ""
+    # TopOn 自动创建应用所需（留空则不同步到 TopOn）
+    package_name: str = ""  # 包名/Bundle ID，必填时才在 TopOn 创建
+    platform: int = 1  # 1=Android, 2=iOS
+    store_on_sale: int = 1  # 1=否, 2=是
+    store_url: str = ""
+    category: str = "Game"
+    sub_category: str = "Casual"
+    screen_orientation: int = 3  # 1=竖屏, 2=横屏, 3=所有
+    coppa: int = 1
+    ccpa: int = 1
+    vivo_media_id: str = ""  # vivo 联盟媒体 ID，建位后回写便于下次复用
 
 
 class AppUpdate(BaseModel):
@@ -90,6 +110,16 @@ class AppUpdate(BaseModel):
     xiaomi_topon_network_id: Optional[int] = None
     xiaomi_app_id: Optional[str] = None
     xiaomi_app_name: Optional[str] = None
+    package_name: Optional[str] = None
+    platform: Optional[int] = None
+    store_on_sale: Optional[int] = None
+    store_url: Optional[str] = None
+    category: Optional[str] = None
+    sub_category: Optional[str] = None
+    screen_orientation: Optional[int] = None
+    coppa: Optional[int] = None
+    ccpa: Optional[int] = None
+    vivo_media_id: Optional[str] = None
 
 
 class AppOut(BaseModel):
@@ -101,6 +131,16 @@ class AppOut(BaseModel):
     xiaomi_topon_network_id: int = 0
     xiaomi_app_id: str = ""
     xiaomi_app_name: str = ""
+    package_name: str = ""
+    platform: int = 1
+    store_on_sale: int = 1
+    store_url: str = ""
+    category: str = "Game"
+    sub_category: str = "Casual"
+    screen_orientation: int = 3
+    coppa: int = 1
+    ccpa: int = 1
+    vivo_media_id: str = ""
 
 
 class AdNetworkUnitItem(BaseModel):
@@ -118,6 +158,11 @@ class PlacementCreate(BaseModel):
     enabled: bool = True
     xiaomi_specific_type: str = ""  # 小米联盟创建版位时的「具体类型」文案，如 半屏插屏、激励视频-竖版
     xiaomi_screen_orientation: str = ""  # 小米联盟「屏幕方向」：竖版 / 横版
+    vivo_display_orientation: int = 1  # vivo 展示方向：1=竖屏 2=横屏（插屏/开屏等）
+    vivo_interstitial_material: str = "half"  # vivo 插屏素材类型：half=半屏 full=全屏
+    vivo_native_render_type: int = 1  # vivo 原生渲染方式：1=模板渲染 2=自渲染 3=悬浮icon
+    vivo_native_render_styles: str = ""  # vivo 原生广告样式，逗号分隔 renderStyles 如 "1,2,3,4,5,6,7"
+    vivo_banner_styles: str = ""  # vivo banner 样式，逗号分隔 如 "31,32,33"（窄/宽/中）
 
 
 class PlacementUpdate(BaseModel):
@@ -129,6 +174,11 @@ class PlacementUpdate(BaseModel):
     ad_network_units: Optional[list] = None  # list of { unit_id, backfilled, topon_placement_id }
     xiaomi_specific_type: Optional[str] = None
     xiaomi_screen_orientation: Optional[str] = None
+    vivo_display_orientation: Optional[int] = None
+    vivo_interstitial_material: Optional[str] = None
+    vivo_native_render_type: Optional[int] = None
+    vivo_native_render_styles: Optional[str] = None
+    vivo_banner_styles: Optional[str] = None
 
 
 class PlacementOut(BaseModel):
@@ -143,6 +193,11 @@ class PlacementOut(BaseModel):
     last_topon_placement_id: str = ""
     xiaomi_specific_type: str = ""
     xiaomi_screen_orientation: str = ""
+    vivo_display_orientation: int = 1
+    vivo_interstitial_material: str = "half"
+    vivo_native_render_type: int = 1
+    vivo_native_render_styles: str = ""
+    vivo_banner_styles: str = ""
 
 
 class TaskCreate(BaseModel):
@@ -289,9 +344,45 @@ def list_apps():
     return storage["apps"]
 
 
+def _ensure_topon_app_id(item: dict, settings: dict) -> None:
+    """若 item 无 topon_app_id 但有 package_name，则先查 TopOn 列表再决定创建并回填 topon_app_id。"""
+    if (item.get("topon_app_id") or "").strip():
+        return
+    pkg = (item.get("package_name") or "").strip()
+    if not pkg or not list_apps_topon or not create_app_on_topon_v3:
+        return
+    topon_key = (settings.get("topon_key") or "").strip()
+    topon_secret = (settings.get("topon_secret") or "").strip()
+    base_url = (settings.get("topon_base_url") or "https://openapi.toponad.com").strip()
+    if not topon_key:
+        return
+    ok, app_list, _ = list_apps_topon(base_url, topon_key, topon_secret)
+    if ok and app_list:
+        for app in app_list:
+            if (app.get("package_name") or "").strip() == pkg:
+                item["topon_app_id"] = str(app.get("app_id") or app.get("id") or "")
+                return
+    ok, uuid_val, _, _ = create_app_on_topon_v3(
+        base_url, topon_key, topon_secret,
+        platform=item.get("platform", 1),
+        name=(item.get("name") or "").strip() or pkg,
+        package_name=pkg,
+        store_on_sale=item.get("store_on_sale", 1),
+        store_type=item.get("store_type"),
+        store_url=(item.get("store_url") or "").strip() or None,
+        category=(item.get("category") or "Game").strip() or "Game",
+        sub_category=(item.get("sub_category") or "Casual").strip() or "Casual",
+        screen_orientation=item.get("screen_orientation", 3),
+        coppa=item.get("coppa", 1),
+        ccpa=item.get("ccpa", 1),
+    )
+    if ok and uuid_val:
+        item["topon_app_id"] = uuid_val
+
+
 @app.post("/api/apps", response_model=AppOut)
 def create_app(body: AppCreate):
-    """新增应用"""
+    """新增应用；若未填 topon_app_id 但填了 package_name，则自动在 TopOn 创建并回填 app_id。"""
     app_id = _new_id()
     item = {
         "id": app_id,
@@ -302,7 +393,19 @@ def create_app(body: AppCreate):
         "xiaomi_topon_network_id": getattr(body, "xiaomi_topon_network_id", 0) or 0,
         "xiaomi_app_id": getattr(body, "xiaomi_app_id", "") or "",
         "xiaomi_app_name": getattr(body, "xiaomi_app_name", "") or "",
+        "package_name": getattr(body, "package_name", "") or "",
+        "platform": getattr(body, "platform", 1),
+        "store_on_sale": getattr(body, "store_on_sale", 1),
+        "store_url": getattr(body, "store_url", "") or "",
+        "category": getattr(body, "category", "Game") or "Game",
+        "sub_category": getattr(body, "sub_category", "Casual") or "Casual",
+        "screen_orientation": getattr(body, "screen_orientation", 3),
+        "coppa": getattr(body, "coppa", 1),
+        "ccpa": getattr(body, "ccpa", 1),
+        "vivo_media_id": getattr(body, "vivo_media_id", "") or "",
     }
+    settings = storage.get("settings", {})
+    _ensure_topon_app_id(item, settings)
     storage["apps"].append(item)
     _save_storage()
     return item
@@ -319,7 +422,7 @@ def get_app(app_id: str):
 
 @app.put("/api/apps/{app_id}", response_model=AppOut)
 def update_app(app_id: str, body: AppUpdate):
-    """更新应用"""
+    """更新应用；若 topon_app_id 仍为空且提供了 package_name，则自动在 TopOn 创建并回填。"""
     for a in storage["apps"]:
         if a["id"] == app_id:
             if body.name is not None:
@@ -336,6 +439,29 @@ def update_app(app_id: str, body: AppUpdate):
                 a["xiaomi_app_id"] = body.xiaomi_app_id
             if body.xiaomi_app_name is not None:
                 a["xiaomi_app_name"] = body.xiaomi_app_name
+            if body.package_name is not None:
+                a["package_name"] = body.package_name
+            if body.platform is not None:
+                a["platform"] = body.platform
+            if body.store_on_sale is not None:
+                a["store_on_sale"] = body.store_on_sale
+            if body.store_url is not None:
+                a["store_url"] = body.store_url
+            if body.category is not None:
+                a["category"] = body.category
+            if body.sub_category is not None:
+                a["sub_category"] = body.sub_category
+            if body.screen_orientation is not None:
+                a["screen_orientation"] = body.screen_orientation
+            if body.coppa is not None:
+                a["coppa"] = body.coppa
+            if body.ccpa is not None:
+                a["ccpa"] = body.ccpa
+            if body.vivo_media_id is not None:
+                a["vivo_media_id"] = body.vivo_media_id
+            # 若仍无 TopOn app_id 但有包名，尝试同步到 TopOn
+            if not (a.get("topon_app_id") or "").strip() and (a.get("package_name") or "").strip():
+                _ensure_topon_app_id(a, storage.get("settings", {}))
             _save_storage()
             return a
     raise HTTPException(status_code=404, detail="应用不存在")
@@ -385,6 +511,11 @@ def create_placement(app_id: str, body: PlacementCreate):
         "last_topon_placement_id": "",
         "xiaomi_specific_type": getattr(body, "xiaomi_specific_type", "") or "",
         "xiaomi_screen_orientation": getattr(body, "xiaomi_screen_orientation", "") or "",
+        "vivo_display_orientation": getattr(body, "vivo_display_orientation", 1) or 1,
+        "vivo_interstitial_material": (getattr(body, "vivo_interstitial_material", "") or "half").strip() or "half",
+        "vivo_native_render_type": getattr(body, "vivo_native_render_type", 1) or 1,
+        "vivo_native_render_styles": (getattr(body, "vivo_native_render_styles", "") or "").strip(),
+        "vivo_banner_styles": (getattr(body, "vivo_banner_styles", "") or "").strip(),
     }
     storage["placements"].append(item)
     _save_storage()
@@ -412,6 +543,16 @@ def update_placement(placement_id: str, body: PlacementUpdate):
                 p["xiaomi_specific_type"] = body.xiaomi_specific_type
             if body.xiaomi_screen_orientation is not None:
                 p["xiaomi_screen_orientation"] = body.xiaomi_screen_orientation
+            if body.vivo_display_orientation is not None:
+                p["vivo_display_orientation"] = body.vivo_display_orientation
+            if body.vivo_interstitial_material is not None:
+                p["vivo_interstitial_material"] = (body.vivo_interstitial_material or "half").strip() or "half"
+            if body.vivo_native_render_type is not None:
+                p["vivo_native_render_type"] = body.vivo_native_render_type
+            if body.vivo_native_render_styles is not None:
+                p["vivo_native_render_styles"] = (body.vivo_native_render_styles or "").strip()
+            if body.vivo_banner_styles is not None:
+                p["vivo_banner_styles"] = (body.vivo_banner_styles or "").strip()
             _save_storage()
             return p
     raise HTTPException(status_code=404, detail="广告位不存在")
@@ -451,6 +592,7 @@ def _run_task_async(task_id: str) -> None:
     """在后台线程中执行任务逻辑，更新 task 的 log 与 status 并持久化。异常时也会写入失败状态，避免任务一直卡在执行中。"""
     task = next((t for t in storage["tasks"] if t["id"] == task_id), None)
     if not task or task.get("status") != "running":
+        _start_next_pending_task()
         return
     try:
         app = next((a for a in storage["apps"] if a["id"] == task["app_id"]), None)
@@ -552,7 +694,8 @@ def _run_task_async(task_id: str) -> None:
                     task["log"] = task["log"] + f"\n小米建位：以【{'无头' if headless else '有窗（可实时观看）'}】模式启动浏览器。\n"
                     def _run_xiaomi():
                         xiaomi_result[0] = create_placements_xiaomi(
-                            ad_url, ad_user, ad_pwd, app.get("name") or "", xiaomi_placements, headless=headless
+                            ad_url, ad_user, ad_pwd, app.get("name") or "", xiaomi_placements, headless=headless,
+                            check_cancelled=lambda: next((t.get("cancelled") for t in storage["tasks"] if t["id"] == task_id), False),
                         )
 
                     xiaomi_timeout = int(os.environ.get("XIAOMI_AD_TIMEOUT_SECONDS", "600"))
@@ -663,8 +806,85 @@ def _run_task_async(task_id: str) -> None:
                     if ad_url and ad_user and not ad_pwd:
                         hint = "未调用小米广告联盟：未检测到密码。请在账号旁的「密码」框填写后点击「保存配置」，或设置环境变量 XIAOMI_AD_PASSWORD，然后重新执行任务。"
                     task["log"] = task["log"] + "\n" + hint + "\n"
-            elif app_channel and app_channel != "xiaomi":
-                task["log"] = task["log"] + f"\n当前仅支持小米渠道自动化，应用渠道为「{app.get('channel')}」时暂不执行广告联盟建位。\n"
+            elif app_channel == "vivo" and create_placements_vivo:
+                channels = settings.get("adnetwork_channels") or _default_adnetwork_channels()
+                vivo_cfg = channels.get("vivo") or {}
+                accounts = vivo_cfg.get("accounts") or []
+                app_entity = (app.get("publisher_entity") or "").strip()
+                chosen = None
+                if app_entity and accounts:
+                    for ac in accounts:
+                        remark = (ac.get("remark") or ac.get("name") or "").strip()
+                        if remark == app_entity:
+                            chosen = ac
+                            break
+                if chosen is None and accounts:
+                    chosen = accounts[0]
+                account_name = (chosen.get("username") or "").strip() if chosen else ""
+                secret_key = (chosen.get("password") or "").strip() if chosen else ""
+                package_name = (app.get("package_name") or "").strip()
+                if account_name and secret_key:
+                    match_hint = f"，匹配上架主体「{app_entity}」" if (app_entity and chosen) else ""
+                    task["log"] = task["log"] + f"\n使用 vivo 渠道 Open API 执行（账号: {account_name[:3]}***{match_hint}）。\n"
+                    app_name_str = (app.get("name") or "").strip() or "应用"
+                    vivo_placements = []
+                    for p in placements:
+                        adformat = (p.get("adformat") or "rewarded_video").strip()
+                        count = max(1, int(p.get("ad_network_count") or 1))
+                        orientation = int(p.get("vivo_display_orientation") or 1)
+                        material = (p.get("vivo_interstitial_material") or "half").strip().lower() or "half"
+                        for _ in range(count):
+                            name = _adnetwork_placement_name(app_name_str, adformat, len(vivo_placements) + 1)
+                            vivo_placements.append({
+                                "name": name,
+                                "adformat": adformat,
+                                "orientation": orientation,
+                                "vivo_interstitial_material": material if adformat == "interstitial" else None,
+                                "vivo_native_render_type": int(p.get("vivo_native_render_type") or 1),
+                                "vivo_native_render_styles": (p.get("vivo_native_render_styles") or "").strip(),
+                                "vivo_banner_styles": (p.get("vivo_banner_styles") or "").strip(),
+                            })
+                    ok_vivo, ids_vivo, vivo_log, media_id_used = create_placements_vivo(
+                        account_name,
+                        secret_key,
+                        app_name_str,
+                        package_name,
+                        (app.get("vivo_media_id") or "").strip() or None,
+                        vivo_placements,
+                    )
+                    task["log"] = task["log"] + "\n--- vivo 广告联盟执行结果 ---\n" + vivo_log
+                    if not ok_vivo and task.get("status") != "failed":
+                        task["status"] = "failed"
+                    elif ids_vivo:
+                        task["log"] = task["log"] + "\n创建的广告位 ID: " + ", ".join(ids_vivo)
+                    if media_id_used:
+                        for a in storage["apps"]:
+                            if a["id"] == app_id:
+                                a["vivo_media_id"] = media_id_used
+                                break
+                        _save_storage()
+                    if ids_vivo:
+                        id_offset = 0
+                        for i, p in enumerate(placements):
+                            count_i = max(1, int(p.get("ad_network_count") or 1))
+                            unit_ids_slice = ids_vivo[id_offset : id_offset + count_i] if id_offset < len(ids_vivo) else []
+                            topon_placement_id = (topon_result_list[i].get("placement_id") or "").strip() if (i < len(topon_result_list)) else ""
+                            backfilled = mode == "full" and bool(topon_placement_id)
+                            for sp in storage["placements"]:
+                                if sp["id"] == p["id"]:
+                                    existing = sp.get("ad_network_units") or []
+                                    by_unit = {u.get("unit_id"): dict(u) for u in existing if u.get("unit_id")}
+                                    for uid in unit_ids_slice:
+                                        by_unit[uid] = {"unit_id": uid, "backfilled": backfilled, "topon_placement_id": topon_placement_id}
+                                    sp["ad_network_units"] = list(by_unit.values())
+                                    if topon_placement_id:
+                                        sp["last_topon_placement_id"] = topon_placement_id
+                                    break
+                            id_offset += count_i
+                else:
+                    task["log"] = task["log"] + "\n未调用 vivo 广告联盟：请在「系统配置」- vivo 渠道中添加至少一个账号（用户名=联盟账户名，密码=Open API 密钥），并填写上架主体匹配备注后重试。\n"
+            elif app_channel and app_channel not in ("xiaomi", "vivo"):
+                task["log"] = task["log"] + f"\n当前支持小米、vivo 渠道自动化，应用渠道为「{app.get('channel')}」时暂不执行广告联盟建位。\n"
 
         if task.get("status") != "failed":
             task["status"] = "success"
@@ -672,6 +892,9 @@ def _run_task_async(task_id: str) -> None:
         task["log"] = task["log"] + "\n--- 执行异常 ---\n" + (str(e) or repr(e)) + "\n"
         task["status"] = "failed"
     finally:
+        if task.get("cancelled"):
+            task["status"] = "cancelled"
+            task["log"] = task["log"] + "\n用户取消执行。\n"
         _save_storage()
         _start_next_pending_task()
 
@@ -841,7 +1064,7 @@ def test_adsource_callback(body: TestAdsourceCallbackBody):
 
 
 def _mark_stale_running_tasks() -> None:
-    """将超过 10 分钟仍为「执行中」的任务标为失败，避免一直显示执行中。"""
+    """将超过 10 分钟仍为「执行中」的任务标为失败，避免一直显示执行中；并启动下一个排队任务。"""
     now_s = int(time.time())
     changed = False
     for t in storage["tasks"]:
@@ -854,6 +1077,7 @@ def _mark_stale_running_tasks() -> None:
             changed = True
     if changed:
         _save_storage()
+        _start_next_pending_task()
 
 
 @app.get("/api/tasks", response_model=list[TaskOut])
@@ -871,6 +1095,27 @@ def get_task(task_id: str):
         if t["id"] == task_id:
             return t
     raise HTTPException(status_code=404, detail="任务不存在")
+
+
+@app.post("/api/tasks/{task_id}/cancel", response_model=TaskOut)
+def cancel_task(task_id: str):
+    """取消任务：排队中的任务直接标为已取消并启动下一项；执行中的任务打标，线程结束后会写入已取消。"""
+    _mark_stale_running_tasks()
+    task = next((t for t in storage["tasks"] if t["id"] == task_id), None)
+    if not task:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    status = task.get("status")
+    if status == "pending":
+        task["status"] = "cancelled"
+        task["log"] = task["log"] + "\n用户取消执行。\n"
+        _save_storage()
+        _start_next_pending_task()
+        return task
+    if status == "running":
+        task["cancelled"] = True
+        _save_storage()
+        return task
+    raise HTTPException(status_code=400, detail="仅可取消「排队中」或「执行中」的任务")
 
 
 # ---------- 系统配置 ----------
